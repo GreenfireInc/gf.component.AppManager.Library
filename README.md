@@ -2,11 +2,21 @@
 
 <img src="data/icons/com.github.AppImageDownloader.svg" width="128" alt="AppImage Downloader icon">
 
-# AppImage Downloader
+# AppImage Downloader — Linux Package Builds
 
 **Search public AppImage catalogs, pick a release, and save a ready-to-run file.**
 
 A small GTK 4 and Libadwaita application for browsing portable Linux apps without installing them into the system package database.
+
+> [!IMPORTANT]
+> **This repository is just for building Linux packages.** Its job is to turn the
+> AppImage Downloader source in `src/` into installable Linux packages —
+> **`.deb`, `.rpm`, Flatpak, Snap, and AppImage** — locally with
+> `scripts/build-packages.sh` and automatically in GitHub Actions on every push.
+> It is not a download service, a package registry/store, or a release host:
+> publishing to Flathub, the Snap Store, a PPA, or COPR is out of scope, and
+> built artifacts are not committed (`dist/` is git-ignored). The application
+> below is simply the payload that those packages contain.
 
 [![Version](https://img.shields.io/badge/version-2026.12.18-7aa2ff?style=for-the-badge)](data/com.github.AppImageDownloader.metainfo.xml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-2f71f9?style=for-the-badge)](#license)
@@ -20,6 +30,26 @@ By **Corey Stedman** ([@CoreyDesir](https://github.com/CoreyDesir) on GitHub)
 
 > [!TIP]
 > Open the window with no arguments, or stay in the terminal with `--search`, `--browse`, and `--resolve`.
+
+---
+
+## Purpose: Linux packages only
+
+Everything in this repository serves one purpose — **building Linux packages
+of AppImage Downloader**:
+
+| Piece | Role |
+| --- | --- |
+| `src/`, `data/`, `meson.build` | The application source that gets packaged (see *What it does* below) |
+| `build/debian/`, `build/snap/` | Tracked packaging recipes that live under `build/` on purpose (kept in git by the negations in `.gitignore`, so they are present in every Actions checkout). All other `build/` output is ignored |
+| `packaging/` | RPM spec (`packaging/rpm/`), Flatpak manifest (`packaging/flatpak/`), AppImage builder (`packaging/appimage/`), and the source-tarball script (`packaging/make-dist.sh`) |
+| `scripts/build-packages.sh` | The one local entry point: `deb \| rpm \| flatpak \| snap \| appimage \| all`, writing to `dist/` |
+| `.github/workflows/ci.yml` | Compile + headless `--version` smoke test |
+| `.github/workflows/release.yml` | Builds all five packages on push and publishes a GitHub Release on `v*` tags (see *GitHub Actions* under [Linux packages](#linux-packages)) |
+
+If you only want to *use* the app, install one of the built packages (or run a
+manual Actions build and download its artifacts) — you do not need to build
+anything from this repository yourself.
 
 ---
 
@@ -115,7 +145,12 @@ appimage-downloader --search firefox --source zap --resolve --refresh
 
 ---
 
-## Build
+## Build from source
+
+> This section only exists to support the packaging above: every package
+> format compiles the app from source with Meson first. If you just want a
+> package, skip to [Linux packages](#linux-packages) or let GitHub Actions
+> build one on push.
 
 You need Meson 0.64 or newer, a Vala compiler, and the GNOME libraries below.
 
@@ -143,7 +178,7 @@ Installing into `$HOME/.local` requires no `sudo` and installs the binary, deskt
 First-time setup:
 
 ```bash
-cd ~/Workspace/Components/component.AppManager.Library
+# from the repository root
 meson setup build/meson --prefix=$HOME/.local
 meson compile -C build/meson
 meson install -C build/meson
@@ -153,7 +188,7 @@ update-desktop-database ~/.local/share/applications
 Rebuild and run:
 
 ```bash
-cd ~/Workspace/Components/component.AppManager.Library
+# from the repository root
 meson compile -C build/meson && meson install -C build/meson
 export PATH="$HOME/.local/bin:$PATH"
 appimage-downloader
@@ -201,9 +236,11 @@ Run the built binary without installing:
 
 ---
 
-## Distribution packages
+## Linux packages
 
-Build standalone **deb**, **rpm**, **Flatpak**, **Snap**, and **AppImage** packages from the repository root (modeled on [`Applications/ApkManager`](https://github.com/GreenfireInc/ApkManager)):
+This is the point of the repository: build standalone **deb**, **rpm**,
+**Flatpak**, **Snap**, and **AppImage** packages from the repository root
+(modeled on [`Applications/ApkManager`](https://github.com/GreenfireInc/ApkManager)):
 
 ```bash
 chmod +x scripts/build-packages.sh packaging/make-dist.sh packaging/appimage/build-appimage.sh
@@ -215,7 +252,56 @@ chmod +x scripts/build-packages.sh packaging/make-dist.sh packaging/appimage/bui
 ./scripts/build-packages.sh all        # Build every format supported on this host
 ```
 
-All built artifacts are written to `dist/`. See [`docs/deployment/20261218.deployment.appimagedownloader.standalone-packaging.gemini-4-argon.md`](docs/deployment/20261218.deployment.appimagedownloader.standalone-packaging.gemini-4-argon.md) for the complete packaging manifests, spec files, and recipes.
+All built artifacts are written to `dist/` (git-ignored — never commit them).
+See [`docs/deployment/20261218.deployment.appimagedownloader.standalone-packaging.gemini-4-argon.md`](docs/deployment/20261218.deployment.appimagedownloader.standalone-packaging.gemini-4-argon.md) for the complete packaging manifests, spec files, and recipes, and [`packaging/README.md`](packaging/README.md) for the packaging quick-start.
+
+### GitHub Actions: pushing builds the packages
+
+You do not have to build locally. The workflows under `.github/workflows/`
+are committed to this repository, so **pushing is enough to build**:
+
+| Workflow | Trigger | What happens |
+| --- | --- | --- |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Push to `main` or a `CS.*` branch, pull request into `main`, manual run, or called by the release workflow | Installs `.github/scripts/install-debian-build-deps.sh`, runs `meson setup build/meson --prefix=/usr && meson compile -C build/meson`, then the headless smoke test `./build/meson/src/appimage-downloader --version` |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | **Push to `main` or a `CS.*` branch**, push of a `v*` tag, or manual **Run workflow** | Runs CI first (every package job `needs: ci`), then builds all five packages in parallel and uploads each as a workflow artifact. On a `v*` tag only, a final job publishes them as a GitHub Release |
+
+There is deliberately **no `paths:` filter** on the release workflow's push
+trigger. A push that only changes the packaging recipes under `build/`
+(`build/debian/**` for the `.deb`, `build/snap/**` for the Snap), `packaging/`,
+or `scripts/` therefore builds all five packages in Actions exactly like a
+push that changes `src/`. Those two recipes under `build/` are tracked in git
+— the root `.gitignore` ignores `build/**` but negates `!build/debian/**` and
+`!build/snap/**` — so they are always present in the Actions checkout for
+`scripts/build-packages.sh deb` (via the `debian -> build/debian` symlink) and
+for Snapcraft (via the `snap -> build/snap` symlink) to consume.
+
+To get packages from a push:
+
+1. Commit your change (including `build/debian/` / `build/snap/` if you touched them) and push:
+
+   ```bash
+   git push origin <branch>   # main or CS.*
+   ```
+
+2. Open **Actions → Release packages** on GitHub. After CI passes, the
+   `deb`, `rpm`, `flatpak`, `snap`, and `appimage` jobs each upload their
+   artifact (`dist/*.deb`, `dist/*.rpm`, `dist/*.flatpak`, `dist/*.snap`,
+   `dist/*.AppImage`) to that run — download them from the run page to test.
+   A branch push does **not** create a GitHub Release.
+3. To publish a Release, tag the version (matching `meson.build`) and push the tag:
+
+   ```bash
+   git tag v2026.12.18
+   git push origin v2026.12.18
+   ```
+
+   The same five jobs run, then the `github-release` job attaches all five
+   artifacts to a new GitHub Release with auto-generated notes.
+
+A manual **Actions → Release packages → Run workflow** run builds the same
+artifacts without a push, and without creating a Release unless the selected
+ref is a `v*` tag. No secrets are required: the Release job uses the built-in
+`GITHUB_TOKEN` with the workflow's declared `contents: write` permission.
 
 ### Debian (`.deb`)
 
@@ -362,7 +448,7 @@ Both projects share the exact same **Vala + Meson + GTK 4 + Libadwaita + JSON-GL
 **Corey Stedman**
 
 - GitHub: [@CoreyDesir](https://github.com/CoreyDesir) — [github.com/CoreyDesir](https://github.com/CoreyDesir)
-- This project: [CoreyDesir/component.AppManager.Library](https://github.com/CoreyDesir/component.AppManager.Library)
+- This project: [GreenfireInc/gf.component.AppManager.Library](https://github.com/GreenfireInc/gf.component.AppManager.Library) — push to `main` or a `CS.*` branch there and GitHub Actions builds the Linux packages (see [GitHub Actions](#github-actions-pushing-builds-the-packages))
 
 ---
 
