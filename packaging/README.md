@@ -8,8 +8,8 @@ Version is taken from `meson.build` (currently **2026.12.18**).
 
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | PR into `main`, push to `CS.*`, called by release | Meson compile + headless `--version` smoke test |
-| [`.github/workflows/release.yml`](../.github/workflows/release.yml) | Push/merge to `main`, tag `v*`, or **Run workflow** | Run CI, then build deb, rpm, Flatpak, Snap, AppImage; publish a GitHub Release on tags |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | PR into `main`, push to `main`/`CS.*`, called by release | Meson compile + headless `--version` smoke test |
+| [`.github/workflows/release.yml`](../.github/workflows/release.yml) | Push to `main`/`CS.*` (no `paths:` filter, so `build/debian/**` and `build/snap/**` pushes build too), tag `v*`, or **Run workflow** | Run CI, then build deb, rpm, Flatpak, Snap, AppImage; publish a GitHub Release on tags |
 
 **Cut a release:**
 

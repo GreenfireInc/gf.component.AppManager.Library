@@ -91,11 +91,14 @@ build_rpm() {
 build_flatpak() {
   need flatpak
   need flatpak-builder
+  # A fresh host (or CI runner) has no flathub remote yet; without this the
+  # install below fails with "No remote refs found for 'flathub'".
+  flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
   echo "==> Installing Flatpak SDK/runtime (may prompt once)"
   flatpak install --user -y flathub org.gnome.Platform//47 org.gnome.Sdk//47 2>/dev/null || \
   flatpak install --user flathub org.gnome.Platform//47 org.gnome.Sdk//47
   echo "==> Building Flatpak"
-  flatpak-builder --force-clean --repo=dist/flatpak-repo \
+  flatpak-builder --user --install-deps-from=flathub --force-clean --repo=dist/flatpak-repo \
     dist/flatpak-build packaging/flatpak/com.github.AppImageDownloader.yml
   flatpak build-bundle dist/flatpak-repo \
     "dist/com.github.AppImageDownloader-${VERSION}.flatpak" com.github.AppImageDownloader
